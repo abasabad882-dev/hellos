@@ -1,0 +1,61 @@
+name: Download and Split Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: 'The direct download link for the video'
+        required: true
+        type: string
+
+jobs:
+  download-process-upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Download Video
+        run: |
+          mkdir -p output
+          # Download and try to preserve the filename from the URL
+          curl -L "${{ github.event.inputs.video_url }}" -o "input_file"
+          
+          # Detect the file extension (e.g., .mp4, .mkv)
+          # If it can't detect, it defaults to .mp4
+          EXT=$(ffprobe -v error -select_streams v:0 -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 "input_file" | awk -F',' '{print $1}')
+          [ -z "$EXT" ] && EXT="mp4"
+          echo "DETECTED_EXT=$EXT" >> $GITHUB_ENV
+          echo "Detected format: $EXT"
+
+      - name: Split Video into Playable Parts
+        run: |
+          # -i input_file: The downloaded video
+          # -f segment: Use the segmenter muxer
+          # -segment_time 00:30:00: Split every 30 minutes
+          # -c copy: Don't re-encode (fast, original quality)
+          # -reset_timestamps 1: Ensure each part starts at 00:00 for players
+          ffmpeg -i "input_file" \
+            -f segment \
+            -segment_time 00:30:00 \
+            -c copy \
+            -reset_timestamps 1 \
+            output/part_%03d.${{ env.DETECTED_EXT }}
+
+      - name: Create Release and Upload Parts
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: "vid-${{ github.run_id }}"
+          name: "Video Parts ${{ github.run_id }}"
+          # This pattern uploads every file in the output directory
+          files: output/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
