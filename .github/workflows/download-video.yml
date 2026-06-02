@@ -24,15 +24,13 @@ jobs:
       - name: Download Video
         run: |
           mkdir -p output
-          # Download and try to preserve the filename from the URL
-          curl -L "${{ github.event.inputs.video_url }}" -o "input_file"
+          # Added -g to turn off globbing and wrapped URL in double quotes
+          curl -g -L "${{ github.event.inputs.video_url }}" -o "input_file"
           
-          # Detect the file extension (e.g., .mp4, .mkv)
-          # If it can't detect, it defaults to .mp4
+          # Detect the file extension
           EXT=$(ffprobe -v error -select_streams v:0 -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 "input_file" | awk -F',' '{print $1}')
           [ -z "$EXT" ] && EXT="mp4"
           echo "DETECTED_EXT=$EXT" >> $GITHUB_ENV
-          echo "Detected format: $EXT"
 
       - name: Split Video into Playable Parts
         run: |
