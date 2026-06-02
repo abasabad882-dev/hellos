@@ -21,13 +21,26 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
-      - name: Download Video
+      - name: Install Aria2 and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aria2 ffmpeg
+
+      - name: High-Speed Download
         run: |
           mkdir -p output
-          # Added -g to turn off globbing and wrapped URL in double quotes
-          curl -g -L "${{ github.event.inputs.video_url }}" -o "input_file"
           
-          # Detect the file extension
+          # aria2c optimized flags:
+          # -x 16: Use 16 connections per server (max)
+          # -s 16: Split the file into 16 pieces
+          # -j 16: Allow up to 16 concurrent downloads
+          # -k 1M: Minimum split size
+          # --summary-interval=5: Show progress every 5 seconds
+          aria2c -x 16 -s 16 -j 16 -k 1M --summary-interval=5 \
+            "${{ github.event.inputs.video_url }}" \
+            -o "input_file"
+
+          # Detect the file extension using ffprobe
           EXT=$(ffprobe -v error -select_streams v:0 -show_entries format=format_name -of default=noprint_wrappers=1:nokey=1 "input_file" | awk -F',' '{print $1}')
           [ -z "$EXT" ] && EXT="mp4"
           echo "DETECTED_EXT=$EXT" >> $GITHUB_ENV
